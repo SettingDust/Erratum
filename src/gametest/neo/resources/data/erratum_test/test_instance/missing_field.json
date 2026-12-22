@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "environment": "minecraft:default",
+  "function": "erratum_test:missing_field",
+  "structure": "minecraft:empty",
+  "max_ticks": 20,
+  "required": true
+}

@@ -31,8 +31,28 @@ public final class ArchiveTest {
                 }
             }
             require(paths.contains("META-INF/mods.toml") && paths.contains("META-INF/neoforge.mods.toml"), "Missing FML metadata");
-            require("erratum.forge.mixins.json".equals(jar.getManifest().getMainAttributes().getValue("MixinConfigs")), "Forge manifest");
-            require(paths.contains("erratum.neo.mixins.json") && paths.contains("erratum.forge.mixins.json"), "Mixin configs");
+            require(jar.getManifest().getMainAttributes().getValue("MixinConfigs") == null, "Forge mixins on outer JAR");
+            var neoMetadata = new String(jar.getInputStream(jar.getJarEntry("META-INF/neoforge.mods.toml")).readAllBytes(),
+                    StandardCharsets.UTF_8);
+            require(neoMetadata.contains("modId = \"preloading_tricks\""), "Missing Preloading Tricks dependency");
+            require(paths.contains("erratum.neo.mixins.json") && !paths.contains("erratum.forge.mixins.json"), "Mixin isolation");
+            var index = jar.getJarEntry("META-INF/jarjar/metadata.json");
+            var members = JsonParser.parseReader(new InputStreamReader(jar.getInputStream(index), StandardCharsets.UTF_8))
+                    .getAsJsonObject().getAsJsonArray("jars");
+            require(members.size() == 1, "Expected only the LexForge bundle in outer JarJar");
+            String forge = members.get(0).getAsJsonObject().get("path").getAsString();
+            try (var nested = new JarInputStream(jar.getInputStream(jar.getJarEntry(forge)))) {
+                var manifest = nested.getManifest().getMainAttributes();
+                require("LexForge".equals(manifest.getValue("ForgeVariant")), "Missing LexForge marker");
+                require("erratum.forge.mixins.json".equals(manifest.getValue("MixinConfigs")), "Forge manifest");
+                var entries = new HashSet<String>();
+                for (var entry = nested.getNextJarEntry(); entry != null; entry = nested.getNextJarEntry()) {
+                    entries.add(entry.getName());
+                }
+                require(entries.contains("META-INF/mods.toml") && entries.contains("erratum.forge.mixins.json"), forge);
+                require(entries.contains("META-INF/jarjar/metadata.json")
+                        && entries.stream().anyMatch(name -> name.startsWith("META-INF/jars/mixinextras-forge-")), forge);
+            }
             var ranges = new HashMap<String, VersionPredicate>();
             var fabric = JsonParser.parseReader(new InputStreamReader(jar.getInputStream(jar.getJarEntry("fabric.mod.json")), StandardCharsets.UTF_8)).getAsJsonObject();
             for (var member : fabric.getAsJsonArray("jars")) {

@@ -11,6 +11,8 @@ Erratum 在 Minecraft Java 版的数据包加载日志中标出出错的文件�
 | 1.20.1 | Forge、Fabric |
 | 1.21–1.21.11、26.1–26.4 | NeoForge、Fabric |
 
+NeoForge 用户还需要安装 [Preloading Tricks 4.0.1](https://modrinth.com/mod/preloading-tricks/version/IaZWHLw3)。把它和 Erratum 放在同一个 `mods/` 目录。它在加载早期跳过标记为 `LexForge` 的子包，避免 Forge 专用 Mixin 和 MixinExtras 进入 NeoForge。Fabric 和 Forge 1.20.1 使用 Erratum 时无需额外安装此前置。
+
 ## 读懂日志
 
 加载失败后，在 `logs/latest.log` 里搜索 `[Erratum]`。下面是一个示例。
@@ -34,7 +36,12 @@ Fabric Loader 根据嵌套模组的 Minecraft 依赖选择版本。Forge 和 Neo
 - `runVersionFabric261Test` 在 Fabric 26.1.2 上验证嵌套字段、缺失字段、正常解码，以及同目录中正确和错误 JSON 的加载结果。报告位于 `build/gametest-native/versionFabric261/gametest-results.xml`。
 - `runVersionForge201Test` 在 Forge 1.20.1 上验证注册表报错中的数据包、文件和字段路径，并检查正常解码。查看 `build/gametest-native/versionForge201/logs/latest.log` 中的测试汇总。
 
-测试会故意加载错误数据，日志中会出现预期的错误。Forge 1.20.1 的独立 Codec 调用在实测环境中只返回原版消息。注册表加载时，Erratum 会从原始错误中查找唯一匹配的 JSON 值或缺失键。无法确定位置时保留根路径 `$`，无法确定类型时保留 Codec 原因。
+NeoForge 请单独运行 `bash ./gradlew neoGameTest --continue`。`--continue` 让其他版本在一个版本失败后继续测试。
+
+- `runVersionNeoforge210Test` 在 1.21.1 上测试注册表错误和正常解码。三个 NeoForge 测试任务都会将 Preloading Tricks 安装到各自的测试目录。
+- `runVersionNeoforge261Test` 和 `runVersionNeoforge263Test` 分别在 26.1.2 和 26.3 上扫描包含正常和错误条目的数据包，验证来源、字段路径、缺失值以及正常条目的加载结果。XML 报告位于 `build/gametest-native/versionNeoforge*/gametest-results.xml`。
+
+测试会故意加载错误数据，日志中会出现预期的错误。Forge 1.20.1 和 NeoForge 26.1.2、26.3 的独立 Codec 调用在实测环境中只返回原版消息。注册表加载时，Erratum 会从原始错误中查找唯一匹配的 JSON 值或缺失键。无法确定位置时保留根路径 `$`，无法确定类型时保留 Codec 原因。
 
 要在游戏中验证，可在测试世界的数据包中覆写 `data/minecraft/damage_type/in_fire.json`，将原有 `exhaustion` 的数字改为 `"bad"`，重新打开世界并检查日志。恢复数字后再启动，确认错误消失。
 

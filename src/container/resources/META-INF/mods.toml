@@ -1,0 +1,8 @@
+modLoader="lowcodefml"
+loaderVersion="[47,)"
+license="ARR"
+
+[[mods]]
+modId="erratum_container"
+version="${version}"
+displayName="Erratum Container"

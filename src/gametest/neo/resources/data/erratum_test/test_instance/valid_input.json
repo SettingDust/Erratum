@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "environment": "minecraft:default",
+  "function": "erratum_test:valid_input",
+  "structure": "minecraft:empty",
+  "max_ticks": 20,
+  "required": true
+}

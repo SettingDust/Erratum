@@ -1,0 +1,15 @@
+modLoader="javafml"
+loaderVersion="[0,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="erratum_test"
+version="0.1.0"
+displayName="Erratum GameTests"
+
+[[dependencies.erratum_test]]
+modId="erratum"
+type="required"
+versionRange="[0.1.0,)"
+ordering="NONE"
+side="BOTH"
