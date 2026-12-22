@@ -13,6 +13,8 @@ kotlin {
     jvmToolchain(25)
 }
 
+sourceSets.main { java.srcDir("../src/neoforge/compat/java") }
+
 dependencies {
     testImplementation("junit:junit:4.13.2")
     implementation("earth.terrarium:cloche:0.2.16+terrarium.0.19.16")

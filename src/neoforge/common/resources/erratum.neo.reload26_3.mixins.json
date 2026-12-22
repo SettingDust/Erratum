@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "settingdust.erratum.neo.mixin.reload26_3",
+  "compatibilityLevel": "JAVA_17",
+  "plugin": "settingdust.erratum.neo.VersionPlugin",
+  "mixins": ["JsonReloadMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

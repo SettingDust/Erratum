@@ -98,6 +98,7 @@ internal fun Project.fabricPartMetadata(part: ContainerScope, spec: FabricContai
     afterEvaluate { afterEvaluate {
         val output = objects.newInstance(FabricMetadata::class.java, members.first()).apply {
             license.set(members.first().metadata.license.orNull)
+            icon.set(members.first().metadata.icon.orNull)
         }
         metadataTask.configure { metadata.set(output) }
     } }

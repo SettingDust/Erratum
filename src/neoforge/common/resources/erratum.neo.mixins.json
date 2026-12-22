@@ -1,9 +1,10 @@
 {
   "required": true,
   "minVersion": "0.8",
-  "package": "settingdust.erratum.neo.mixin",
+  "package": "settingdust.erratum.neo.mixin.common",
   "compatibilityLevel": "JAVA_17",
   "plugin": "settingdust.erratum.neo.VersionPlugin",
+  "mixins": ["FieldDecoderMixin", "OptionalFieldCodecMixin", "ListMixin"],
   "injectors": {
     "defaultRequire": 1
   }

@@ -21,22 +21,27 @@ NeoForge 用户还需要安装 [Preloading Tricks 4.0.1](https://modrinth.com/mo
 [Erratum] pack=file/demo.zip file=data/demo/rules/example.json | [Erratum] $.rules[1].count expected integer, got "bad" | Not a number: "bad"
 ```
 
-打开 `demo.zip` 中的 `data/demo/rules/example.json`，检查 `rules` 数组第二项的 `count`。数组从 0 开始计数。这里需要整数，实际写入了字符串 `"bad"`。`<missing>` 表示解码器没有读到该字段。
+打开 `demo.zip` 中的 `data/demo/rules/example.json`，检查 `rules` 数组第二项的 `count`。数组从 0 开始计数。这里需要整数，实际写入了字符串 `"bad"`。`<missing>` 表示字段缺失，`null` 表示 JSON 中明确写入了空值。
 
 注册表和通用 JSON 重载器会补充来源信息。其他直接调用 Codec 的代码可能只有字段路径。自定义 Codec 未提供类型信息时，请查看末尾保留的原始错误。JSON 语法错误发生在解码之前，行列号取决于解析器提供的信息。Erratum 保留原有的失败、部分结果和异常，不会修复或跳过数据。
+
+在能拦截 Codec 解码的环境中，Erratum 在进入字段和数组元素时记录路径。即使其他模组给错误加上前缀，原始错误也会保留。若列表本身合法且无法确定是哪个元素出错，日志会保留列表路径和原始原因。
 
 ## 源码布局
 
 - `src/shared` 存放所有版本共用的诊断逻辑和 Mixin。
 - `src/minecraft/<起始版本>/` 按 `dfu`、`registry`、`reload` 分别选择实现。每项沿用到下一个适配起点，具体版本见 [Versions.kt](buildSrc/src/main/kotlin/erratum/Versions.kt)。
 - `src/forge` 和 `src/neoforge` 存放加载器入口、配置和专用适配。`common` 供该加载器的所有版本共用。
+- [MinecraftVersion.java](src/neoforge/compat/java/settingdust/erratum/neo/MinecraftVersion.java) 定义版本区间，Gradle 和 NeoForge 共用。添加适配时，在对应起始版本目录下放入实现，并为新的 NeoForge 适配组注册 Mixin JSON。
 - `src/test` 下的 `diagnostics`、`archive` 和 `gametest` 分别验证诊断逻辑、发行包和游戏内行为。
 
 ## 构建与测试
 
 使用 JDK 25 运行 Gradle Wrapper。Windows 执行 `./gradlew.bat build`，Linux 和 macOS 执行 `bash ./gradlew build`。Cloche 将 16 个编译目标组合为一个发行 JAR。`build/libs/intermediates/` 里的文件仅用于构建。
 
-Fabric Loader 根据嵌套模组的 Minecraft 依赖选择版本。Forge 和 NeoForge 分别读取自己的元数据，外层类使用 Java 17 字节码。NeoForge 在加载 Mixin 前按游戏版本选择实现。`check` 会运行八组诊断回归测试并验证最终归档，不启动游戏。
+Fabric Loader 根据嵌套模组的 Minecraft 依赖选择版本。Gradle 为 Forge 生成 `lowcodefml` 外层描述，真正的 Forge 入口和依赖位于标记为 `LexForge` 的子包内。外层类使用 Java 17 字节码。
+
+NeoForge 按共享、注册表和重载三类实现分组。构建时根据各版本选中的源码目录生成 `@RequiresMinecraft`，插件在 `shouldApplyMixin` 中读取类注解。`check` 运行八组诊断回归测试，并按发行包中实际注册的配置检查每个版本的五个注入点。`./gradlew :buildSrc:test build` 还会运行构建逻辑测试。两条命令都不启动游戏。
 
 运行 `bash ./gradlew gameTest`（Windows 用 `./gradlew.bat gameTest`）会加载通用 JAR，分别启动两台独立测试服务器。也可以单独执行下列任务。
 
@@ -47,6 +52,8 @@ NeoForge 请单独运行 `bash ./gradlew neoGameTest --continue`。`--continue` 
 
 - `runVersionNeoforge210Test` 在 1.21.1 上测试注册表错误和正常解码。三个 NeoForge 测试任务都会将 Preloading Tricks 安装到各自的测试目录。
 - `runVersionNeoforge261Test` 和 `runVersionNeoforge263Test` 分别在 26.1.2 和 26.3 上扫描包含正常和错误条目的数据包，验证来源、字段路径、缺失值以及正常条目的加载结果。XML 报告位于 `build/gametest-native/versionNeoforge*/gametest-results.xml`。
+
+Fabric 和新版 NeoForge 任务在启动前会清除旧 XML 报告，结束后按名称核对 Erratum 用例。缺少用例、失败或跳过都会让任务失败。Forge 和 NeoForge 1.21.1 则检查本次日志中的 `All 2 required tests passed`。
 
 测试会故意加载错误数据，日志中会出现预期的错误。Forge 1.20.1 和 NeoForge 26.1.2、26.3 的独立 Codec 调用在实测环境中只返回原版消息。注册表加载时，Erratum 会从原始错误中查找唯一匹配的 JSON 值或缺失键。无法确定位置时保留根路径 `$`，无法确定类型时保留 Codec 原因。
 
