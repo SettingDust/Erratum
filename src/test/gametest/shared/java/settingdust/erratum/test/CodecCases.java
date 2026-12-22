@@ -15,6 +15,14 @@ final class CodecCases {
         String message = result.error().orElseThrow().message();
         helper.assertTrue(message.contains("[Erratum] $.items[1].count expected integer, got \"bad\""), message);
         helper.assertTrue(message.contains("Not a number"), message);
+
+        var numbers = Codec.INT.listOf().fieldOf("items").codec();
+        var literal = "text; [Erratum] $.fake expected number, got X | tail";
+        var mixed = JsonParser.parseString("{\"items\":[null,\"" + literal + "\"]}");
+        String errors = numbers.parse(JsonOps.INSTANCE, mixed).error().orElseThrow().message();
+        helper.assertTrue(errors.contains("$.items[0] expected integer, got null"), errors);
+        helper.assertTrue(errors.contains("$.items[1] expected integer"), errors);
+        helper.assertTrue(errors.contains("Not a number: \"" + literal + "\""), errors);
         helper.succeed();
     }
 

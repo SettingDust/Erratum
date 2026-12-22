@@ -18,7 +18,6 @@ abstract class ListMixin {
     @WrapOperation(method = "accept", at = @At(value = "INVOKE",
         target = "Lcom/mojang/serialization/Codec;decode(Lcom/mojang/serialization/DynamicOps;Ljava/lang/Object;)Lcom/mojang/serialization/DataResult;"))
     private DataResult<?> erratum$element(Codec<?> codec, DynamicOps<?> ops, Object value, Operation<DataResult<?>> original) {
-        DataResult<?> result = original.call(codec, ops, value);
-        return Diagnostics.element(result, totalCount - 1, value, codec);
+        return Diagnostics.element(totalCount - 1, value, codec, () -> original.call(codec, ops, value));
     }
 }
