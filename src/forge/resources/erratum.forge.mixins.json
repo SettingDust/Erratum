@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "settingdust.erratum.forge.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "FieldDecoderMixin",
+    "OptionalFieldCodecMixin",
+    "ListMixin",
+    "RegistryDataLoaderMixin",
+    "JsonReloadMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
