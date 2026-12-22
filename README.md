@@ -25,6 +25,13 @@ NeoForge 用户还需要安装 [Preloading Tricks 4.0.1](https://modrinth.com/mo
 
 注册表和通用 JSON 重载器会补充来源信息。其他直接调用 Codec 的代码可能只有字段路径。自定义 Codec 未提供类型信息时，请查看末尾保留的原始错误。JSON 语法错误发生在解码之前，行列号取决于解析器提供的信息。Erratum 保留原有的失败、部分结果和异常，不会修复或跳过数据。
 
+## 源码布局
+
+- `src/shared` 存放所有版本共用的诊断逻辑和 Mixin。
+- `src/minecraft/<起始版本>/` 按 `dfu`、`registry`、`reload` 分别选择实现。每项沿用到下一个适配起点，具体版本见 [Versions.kt](buildSrc/src/main/kotlin/erratum/Versions.kt)。
+- `src/forge` 和 `src/neoforge` 存放加载器入口、配置和专用适配。`common` 供该加载器的所有版本共用。
+- `src/test` 下的 `diagnostics`、`archive` 和 `gametest` 分别验证诊断逻辑、发行包和游戏内行为。
+
 ## 构建与测试
 
 使用 JDK 25 运行 Gradle Wrapper。Windows 执行 `./gradlew.bat build`，Linux 和 macOS 执行 `bash ./gradlew build`。Cloche 将 16 个编译目标组合为一个发行 JAR。`build/libs/intermediates/` 里的文件仅用于构建。

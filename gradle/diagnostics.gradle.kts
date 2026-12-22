@@ -4,7 +4,7 @@ gameSources.matching { it.name.matches(Regex("fabric[0-9]+")) }.all {
     val game = this
     val testName = "diagnostics" + game.name.removePrefix("fabric")
     val tests = gameSources.create(testName) {
-        java.srcDir("src/diagnostics/java")
+        java.srcDir("src/test/diagnostics/java")
         compileClasspath = game.output + game.compileClasspath
         runtimeClasspath = output + compileClasspath
     }
@@ -18,7 +18,7 @@ gameSources.matching { it.name.matches(Regex("fabric[0-9]+")) }.all {
 
 val universal = tasks.named<Jar>("finalJar").flatMap { it.archiveFile }
 val archiveTests = gameSources.create("archiveTests") {
-    java.srcDir("src/archiveTests/java")
+    java.srcDir("src/test/archive/java")
     compileClasspath = files(universal) + gameSources.getByName("fabric201").compileClasspath
     runtimeClasspath = output + compileClasspath
 }

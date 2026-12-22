@@ -1,6 +1,7 @@
 import cloche.standard.*
 import earth.terrarium.cloche.api.target.MinecraftTarget
 import erratum.Version
+import erratum.javaRoots
 import erratum.versions
 import org.gradle.api.attributes.java.TargetJvmVersion
 import net.msrandom.minecraftcodev.runs.task.WriteClasspathFile
@@ -38,10 +39,15 @@ fun MinecraftTarget.configureErratumGameTests(platform: String) {
     val legacyNeo = platform == "neoLegacy"
     val neo = legacyNeo || platform == "neo"
     test {
-        sourceSet.java.srcDirs("src/gametest/shared/java", "src/gametest/$platform/java")
-        sourceSet.resources.srcDir("src/gametest/$platform/resources")
+        val root = "src/test/gametest/" + when (platform) {
+            "neoLegacy" -> "neoforge/1.21.1"
+            "neo" -> "neoforge/26.1.2"
+            else -> platform
+        }
+        sourceSet.java.srcDirs("src/test/gametest/shared/java", "$root/java")
+        sourceSet.resources.srcDir("$root/resources")
         if (legacyNeo) tasks.named<ProcessResources>(sourceSet.processResourcesTaskName) {
-            from("src/gametest/forge/resources") { include("data/**") }
+            from("src/test/gametest/forge/resources") { include("data/**") }
         }
         if (fabric) {
             configurations.named("modVersionFabric261TestImplementation") {
@@ -113,7 +119,7 @@ fun MinecraftTarget.configureErratumGameTests(platform: String) {
                     jvmArguments("-Dforge.enabledGameTestNamespaces=erratum_test")
                     val original = tasks.named<WriteClasspathFile>("writeVersionForge201TestLegacyClasspath")
                     runTask.configure {
-                        val template = layout.projectDirectory.file("src/gametest/forge/empty.snbt")
+                        val template = layout.projectDirectory.file("src/test/gametest/forge/empty.snbt")
                         inputs.file(template)
                         doFirst {
                             val file = testDir.get().file("gameteststructures/empty.snbt").asFile
@@ -154,14 +160,7 @@ fun MinecraftTarget.configureVersion(row: Version) {
     // No external mod Mixins are needed on the compile classpath.
     mixinPreapplication.set(false)
     if (row.javaRelease < 25) mappings { official() }
-    val dfu = if (row.javaRelease == 17) 6 else 8
-    val reload = if (row.reload == "latest" && name.startsWith("neoforge")) "neoLatest" else row.reload
-    val roots = listOf(
-        "src/shared/java",
-        "src/minecraft/${row.source}/java",
-        "src/reload/$reload/java",
-        "src/dfu/$dfu/java",
-    )
+    val roots = row.javaRoots(neo = name.startsWith("neoforge"))
     if (name.startsWith("fabric")) {
         sourceSet.java.srcDirs(roots)
         // Fabric Loader selects a nested member using its own Minecraft predicate.
@@ -184,7 +183,7 @@ fun MinecraftTarget.configureVersion(row: Version) {
         }
         sourceSet.java.srcDir(generated)
         val folder = if (platform == "neo") "neoforge" else platform
-        mixins.from(file("src/$folder/resources/erratum.$platform.mixins.json"))
+        mixins.from(file("src/$folder/common/resources/erratum.$platform.mixins.json"))
     }
     val release = if (name.startsWith("fabric")) row.javaRelease else 17
     tasks.named<JavaCompile>(sourceSet.compileJavaTaskName) { options.release.set(release) }
@@ -242,7 +241,7 @@ cloche {
             legacy = forge("forge:${row.target}") {
                 loaderVersion.set("47.4.29")
                 configureVersion(row)
-                sourceSet.java.srcDir("src/forge/java")
+                sourceSet.java.srcDir("src/forge/common/java")
                 languageSupport(owner)
                 mixinExtras(owner, "0.5.5")
             }
@@ -250,7 +249,7 @@ cloche {
             neos += neoforge("neoforge:${row.target}") {
                 loaderVersion.set(neoVersion)
                 configureVersion(row)
-                sourceSet.java.srcDir("src/neoforge/java")
+                sourceSet.java.srcDir("src/neoforge/common/java")
                 languageSupport(owner, languageLoaderVersion = "3")
                 metadata.dependency {
                     modId.set("preloading_tricks")
@@ -315,7 +314,7 @@ cloche {
 }
 
 val containerResources = tasks.register<Sync>("containerResources") {
-    from("src/container/resources") { expand("version" to project.version) }
+    from("src/forge/container/resources") { expand("version" to project.version) }
     into(layout.buildDirectory.dir("generated/container"))
 }
 
@@ -327,7 +326,10 @@ tasks.named<Jar>("finalSourcesJar") {
     destinationDirectory.set(layout.buildDirectory.dir("libs/intermediates"))
     // Preserve the source roots of same-named implementations across mappings.
     val root = projectDir
-    eachFile { path = file.relativeTo(root).invariantSeparatorsPath }
+    eachFile {
+        path = file.relativeTo(root).invariantSeparatorsPath
+        if (path.startsWith("src/test/")) exclude()
+    }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
 
