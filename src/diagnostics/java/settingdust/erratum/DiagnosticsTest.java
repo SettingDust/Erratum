@@ -33,6 +33,18 @@ public final class DiagnosticsTest {
         JsonElement invalid = ops.createString("oops");
         require(error(Diagnostics.source("pack", "file", Codec.INT, invalid,
             () -> Codec.INT.parse(ops, invalid))), "$ expected integer, got " + invalid);
+
+        // Some launchers load DFU before Mixin. Use only evidence from the original error.
+        String raw = "Not a number: " + invalid;
+        var unique = JsonParser.parseString("{\"max.count\":[\"oops\"]}");
+        require(error(Diagnostics.source("pack", "file", null, unique, () -> DataResult.error(() -> raw))),
+                "$[\"max.count\"][0] expected number, got \"oops\"", raw);
+        var ambiguous = JsonParser.parseString("[\"oops\",\"oops\"]");
+        require(error(Diagnostics.source("pack", "file", null, ambiguous, () -> DataResult.error(() -> raw))),
+                "$ expected number, got " + ambiguous, raw);
+        var missingKey = "No key count in MapLike[{}]";
+        require(error(Diagnostics.source("pack", "file", null, JsonParser.parseString("[{}]"),
+                () -> DataResult.error(() -> missingKey))), "$[0].count", "got <missing>", missingKey);
     }
 
     private static String error(DataResult<?> result) {
