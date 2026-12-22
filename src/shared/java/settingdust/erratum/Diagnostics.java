@@ -13,6 +13,13 @@ public final class Diagnostics {
     // DFU may evaluate mapError long after decode returns. Capture the path before unwinding.
     private static final ThreadLocal<Frame> CURRENT = new ThreadLocal<>();
 
+    public static Object[] logArguments(String pack, String file, Object[] args) {
+        Object[] values = new Object[args.length + 1];
+        values[0] = location(pack, file);
+        System.arraycopy(args, 0, values, 1, args.length);
+        return values;
+    }
+
     private static final class Frame {
         final Frame parent;
         final String field;
@@ -64,34 +71,49 @@ public final class Diagnostics {
             throw failure;
         }
         if (result.error().isEmpty()) return result;
-        return result.mapError(message -> location(pack, file) + " | " +
-                (root.childFailed && message.contains(PATH) ? message : describeSource(input, decoder, message)));
+        String prefix = location(pack, file) + " | ";
+        if (root.childFailed) {
+            return result.mapError(message -> prefix + (message.contains(PATH) ? message : PATH + " | " + message));
+        }
+        // A fallback search runs when DFU materializes the error, possibly after a reload.
+        if (input instanceof JsonElement json) {
+            JsonElement snapshot = json.deepCopy();
+            return result.mapError(message -> prefix + describeSource(snapshot, decoder, message));
+        }
+        return annotate(result, prefix, "", decoder, () -> input);
     }
 
     // Forge can load DFU outside the Mixin transformer. Only use unambiguous JSON evidence.
-    private static String describeSource(Object input, Decoder<?> decoder, String message) {
-        if (input instanceof JsonElement json && (message.startsWith("No key ")
+    private static String describeSource(JsonElement json, Decoder<?> decoder, String message) {
+        if (message.startsWith("No key ")
                 || message.startsWith("Not a number: ") || message.startsWith("Not a string: ")
-                || message.startsWith("Not a boolean: "))) {
+                || message.startsWith("Not a boolean: ")) {
             var match = new JsonFailure(message);
             if (match.find(json, "", 0) && match.path != null && !match.path.isEmpty()) {
-                return describe(match.path, match.value, null, message);
+                return describe(match.path, render(match.value, null), null, message);
             }
         }
-        return describe("", input, decoder, message);
+        return describe("", render(json, decoder), decoder, message);
     }
 
     private static final class JsonFailure {
         private final String error;
+        private final String actual;
         private String path;
         private JsonElement value;
 
         JsonFailure(String error) {
             this.error = error;
+            actual = error.startsWith("No key ") ? null : error.substring(error.indexOf(": ") + 2);
         }
 
         boolean find(JsonElement node, String current, int depth) {
             if (depth > 64) return false;
+            // Check the shape first so a scalar failure never serializes whole subtrees.
+            if (actual != null && node.isJsonObject() == actual.startsWith("{")
+                    && node.isJsonArray() == actual.startsWith("[") && actual.equals(node.toString())) {
+                return record(current, node);
+            }
             if (node.isJsonObject()) {
                 var object = node.getAsJsonObject();
                 int split = error.indexOf(" in MapLike[");
@@ -109,10 +131,6 @@ public final class Diagnostics {
                 for (var item : node.getAsJsonArray()) {
                     if (!find(item, current + "[" + i++ + "]", depth + 1)) return false;
                 }
-            } else {
-                String actual = node.toString();
-                if (error.equals("Not a number: " + actual) || error.equals("Not a string: " + actual)
-                        || error.equals("Not a boolean: " + actual)) return record(current, node);
             }
             return true;
         }
@@ -139,9 +157,13 @@ public final class Diagnostics {
         return at(frame, decoder, () -> fieldValue(fields, name), decode);
     }
 
+    // Only JsonOps maps guarantee JSON keys and support checking for explicit nulls.
+    private static final Class<?> JSON_MAP = JsonOps.INSTANCE.getMap(new com.google.gson.JsonObject())
+            .result().orElseThrow().getClass();
+
     private static Object fieldValue(MapLike<?> fields, String name) {
         Object value = fields.get(name);
-        if (value != null) return value;
+        if (value != null || !JSON_MAP.isInstance(fields)) return value;
         // JsonOps.getMap collapses JsonNull to Java null, but entries still contains the key.
         var key = new JsonPrimitive(name);
         return fields.entries().anyMatch(entry -> key.equals(entry.getFirst())) ? JsonNull.INSTANCE : null;
@@ -162,17 +184,33 @@ public final class Diagnostics {
         var result = frame.run(decode);
         if (result.error().isEmpty()) return result;
         String path = frame.path();
-        boolean nested = frame.childFailed;
-        return result.mapError(message -> nested && message.contains(PATH + path) ? message
-                : describe(path, value.get(), decoder, message));
+        if (frame.childFailed) {
+            return result.mapError(message -> message.contains(PATH + path) ? message : PATH + path + " | " + message);
+        }
+        return annotate(result, "", path, decoder, value);
     }
 
-    private static String describe(String segment, Object value, Decoder<?> decoder, String message) {
-        if (value instanceof JsonElement json && json.isJsonArray()
-                && decoder instanceof com.mojang.serialization.codecs.ListCodec<?>) {
-            return PATH + segment + " | " + message;
+    private static <A> DataResult<A> annotate(DataResult<A> result, String prefix, String path,
+            Decoder<?> decoder, Supplier<Object> value) {
+        String actual;
+        try {
+            actual = render(value.get(), decoder);
+        } catch (RuntimeException unavailable) {
+            // Third-party maps and values may not support diagnostic reads or rendering.
+            return result.mapError(message -> prefix + PATH + path + " | " + message);
         }
-        String actual = value == null ? "<missing>" : String.valueOf(value);
+        return result.mapError(message -> prefix + describe(path, actual, decoder, message));
+    }
+
+    private static String render(Object value, Decoder<?> decoder) {
+        // The container is already a list. Its element failure may be ambiguous.
+        if (value instanceof JsonElement json && json.isJsonArray()
+                && decoder instanceof com.mojang.serialization.codecs.ListCodec<?>) return null;
+        return value == null ? "<missing>" : String.valueOf(value);
+    }
+
+    private static String describe(String segment, String actual, Decoder<?> decoder, String message) {
+        if (actual == null) return PATH + segment + " | " + message;
         String expected = expected(decoder, actual, message);
         if (actual.length() > 160) actual = actual.substring(0, 157) + "...";
         return PATH + segment + " expected " + expected + ", got " + actual + " | " + message;

@@ -9,6 +9,14 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class DiagnosticsTest {
     public static void main(String[] args) {
         JsonOps ops = JsonOps.INSTANCE;
+        var causeForLog = new IllegalArgumentException("bad");
+        var argsForLog = Diagnostics.logArguments("file/demo{}.zip", "data/test/a.json",
+                new Object[] { "test:a", "test:a.json", causeForLog });
+        var log = org.slf4j.helpers.MessageFormatter.arrayFormat("{} | Cannot parse {} from {}", argsForLog);
+        require(log.getMessage(), "pack=file/demo{}.zip file=data/test/a.json | Cannot parse test:a from test:a.json");
+        if (log.getThrowable() != causeForLog) throw new AssertionError("lost throwable");
+        failureSnapshots(ops);
+        compoundValues(ops);
         JsonElement root = JsonParser.parseString("{\"rules\":[{},{\"max.count\":\"bad\"}]}");
         MapLike<JsonElement> fields = ops.getMap(root).result().orElseThrow();
         JsonElement item = root.getAsJsonObject().getAsJsonArray("rules").get(1);
@@ -105,6 +113,44 @@ public final class DiagnosticsTest {
         var deep = Diagnostics.element(1, escaped, null, () -> Diagnostics.element(2, escaped, null,
                 () -> Diagnostics.field(key, map, Codec.INT, () -> Codec.INT.parse(ops, invalid))));
         require(error(deep), "$[1][2][\"设定\\\"\\\\项\"] expected integer", raw);
+    }
+
+    private static void failureSnapshots(JsonOps ops) {
+        var data = JsonParser.parseString("{\"count\":\"bad\"}").getAsJsonObject();
+        var fields = ops.getMap(data).result().orElseThrow();
+        var field = Diagnostics.field("count", fields, Codec.INT,
+                () -> Codec.INT.fieldOf("count").decode(ops, fields));
+        var source = Diagnostics.source("pack", "file", null, data,
+                () -> DataResult.error(() -> "Not a number: \"bad\""));
+        var element = Diagnostics.element(2, data, Codec.INT, () -> DataResult.error(() -> "invalid"));
+        data.addProperty("count", 7);
+        require(error(field), "$.count expected integer, got \"bad\"");
+        require(error(source), "$.count expected number, got \"bad\"");
+        require(error(element), "$[2] expected integer, got {\"count\":\"bad\"}");
+
+        var limited = new MapLike<JsonElement>() {
+            public JsonElement get(String key) { return null; }
+            public JsonElement get(JsonElement key) { return null; }
+            public java.util.stream.Stream<com.mojang.datafixers.util.Pair<JsonElement, JsonElement>> entries() {
+                throw new UnsupportedOperationException("no iteration");
+            }
+        };
+        var missing = Codec.INT.fieldOf("count").decode(ops, limited);
+        require(error(Diagnostics.field("count", limited, Codec.INT, () -> missing)), "$.count", error(missing));
+    }
+
+    private static void compoundValues(JsonOps ops) {
+        var data = JsonParser.parseString("{\"items\":[{}]}");
+        var items = Codec.INT.listOf().fieldOf("items").codec();
+        require(error(Diagnostics.source("pack", "file", items, data, () -> items.parse(ops, data))),
+                "$.items[0] expected number, got {}", "Not a number: {}");
+        var title = Codec.STRING.fieldOf("items").codec();
+        require(error(Diagnostics.source("pack", "file", title, data, () -> title.parse(ops, data))),
+                "$.items expected string, got [{}]");
+        var duplicate = JsonParser.parseString("[{},{}]");
+        String message = error(Diagnostics.source("pack", "file", null, duplicate,
+                () -> DataResult.error(() -> "Not a number: {}")));
+        if (message.contains("$[")) throw new AssertionError(message);
     }
 
     private static String error(DataResult<?> result) {

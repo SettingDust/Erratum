@@ -21,8 +21,8 @@ abstract class JsonReloadMixin {
         at = @At(value = "INVOKE", remap = false, target = "Lorg/slf4j/Logger;error(Ljava/lang/String;[Ljava/lang/Object;)V"))
     private void erratum$readFailure(Logger logger, String message, Object[] args, Operation<Void> original,
             @Local Map.Entry<?, Resource> entry) {
-        original.call(logger, "[Erratum] pack=" + entry.getValue().sourcePackId() + " file=data/"
-            + entry.getKey().toString().replace(':', '/') + " | " + message, args);
+        original.call(logger, "{} | " + message, Diagnostics.logArguments(entry.getValue().sourcePackId(),
+                "data/" + entry.getKey().toString().replace(':', '/'), args));
     }
 
     @WrapOperation(method = "prepare(Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/util/profiling/ProfilerFiller;)Ljava/util/Map;",
