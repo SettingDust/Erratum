@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "erratum_test",
+  "version": "0.1.0",
+  "name": "Erratum GameTests",
+  "environment": "*",
+  "entrypoints": {
+    "fabric-gametest": [
+      "settingdust.erratum.test.ErratumFabricGameTests"
+    ]
+  },
+  "depends": {
+    "erratum": "*",
+    "fabricloader": ">=0.15.0",
+    "minecraft": "26.1.x",
+    "fabric-gametest-api-v1": "*"
+  }
+}

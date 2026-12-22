@@ -3,11 +3,87 @@ import earth.terrarium.cloche.api.target.MinecraftTarget
 import erratum.Version
 import erratum.versions
 import org.gradle.api.attributes.java.TargetJvmVersion
+import net.msrandom.minecraftcodev.runs.task.WriteClasspathFile
 
 plugins { id("cloche.standard") }
 
 base { archivesName.set("erratum") }
 val owner = project
+val gameTest = tasks.register("gameTest") {
+    group = "verification"
+    description = "Run the Erratum GameTests"
+}
+
+val distribution = files(tasks.withType<Jar>().matching { it.name == "finalJar" })
+
+fun MinecraftTarget.configureErratumGameTests(platform: String) {
+    val testDir = layout.buildDirectory.dir("gametest-native/$featureName")
+    val fabric = platform == "fabric"
+    test {
+        sourceSet.java.srcDirs("src/gametest/shared/java", "src/gametest/$platform/java")
+        sourceSet.resources.srcDir("src/gametest/$platform/resources")
+        if (fabric) {
+            configurations.named("modVersionFabric261TestImplementation") {
+                extendsFrom(configurations.getByName("modVersionFabric261Implementation"))
+            }
+        } else tasks.named("generateVersionForge201TestModsToml") { enabled = false }
+    }
+    developmentTarget(owner)
+    runs {
+        test {
+            val server = runTask
+            gameTest.configure { dependsOn(server) }
+            workingDirectory.set(testDir)
+            server.configure {
+                dependsOn(distribution)
+                doFirst { testDir.get().asFile.mkdirs() }
+            }
+            if (fabric) {
+                jvmArguments.add(testDir.map { "-Dfabric-api.gametest.report-file=${it.file("gametest-results.xml").asFile.absolutePath}" })
+                jvmArguments.add(distribution.elements.map { "-Dfabric.addMods=${it.single().asFile.absolutePath}" })
+            } else {
+                val output = sourceSets.getByName("versionForge201Test").output
+                environment.put("MOD_CLASSES", providers.provider {
+                    output.files.joinToString(File.pathSeparator) { "erratum_test%%${it.absolutePath}" }
+                })
+                server.configure { dependsOn(output) }
+                jvmArguments("-Dforge.enabledGameTestNamespaces=erratum_test")
+                val original = tasks.named<WriteClasspathFile>("writeVersionForge201TestLegacyClasspath")
+                runTask.configure {
+                    val template = layout.projectDirectory.file("src/gametest/forge/empty.snbt")
+                    inputs.file(template)
+                    doFirst {
+                        val file = testDir.get().file("gameteststructures/empty.snbt").asFile
+                        file.parentFile.mkdirs()
+                        template.asFile.copyTo(file, overwrite = true)
+                    }
+                }
+                // Userdev searches paths by substring. Give client resources a name
+                // distinct from the patched forge-<version> game JAR.
+                val extra = tasks.register<Copy>("stageForgeGameTestClientExtra") {
+                    from(original.map { it.classpath.filter { jar -> jar.name.endsWith("-client-extra.jar") } })
+                    into(layout.buildDirectory.dir("gametest-fixtures/forge-resources"))
+                    rename { "client-extra.jar" }
+                }
+                val aligned = tasks.register<WriteClasspathFile>("writeForgeGameTestBootstrapClasspath") {
+                    classpath.from(original.map { writer -> writer.classpath.filter {
+                        !it.name.startsWith("fmlloader-") && !it.name.endsWith("-client-extra.jar")
+                    } })
+                    dependsOn(extra)
+                    classpath.from(layout.buildDirectory.file("gametest-fixtures/forge-resources/client-extra.jar"))
+                    classpath.from(project.sourceSets.named("versionForge201Test").map { set ->
+                        set.runtimeClasspath.filter { it.name.startsWith("fmlloader-") }
+                    })
+                    separator.set(original.flatMap { it.separator })
+                    this.output.set(layout.buildDirectory.file("gametest-fixtures/forge-bootstrap-classpath.txt"))
+                }
+                prop("legacyClassPath.file", aligned.flatMap { it.output }.map { it.asFile.absolutePath })
+                runTask.configure { dependsOn(aligned) }
+            }
+        }
+    }
+    if (!fabric) dependencies { modRuntimeOnly.add(distribution) }
+}
 
 fun MinecraftTarget.configureVersion(row: Version) {
     minecraftVersion.set(row.game)
@@ -127,6 +203,24 @@ cloche {
         }
         finalJar { parts(fabricBundle, forgeBundle, neoBundle) }
     }
+
+    fabric("version:fabric:26.1") {
+        minecraftVersion.set("26.1.2")
+        loaderVersion.set("0.20.1")
+        mixinPreapplication.set(false)
+        includedClient()
+        fabricApi(owner, "0.155.4+26.1.2")
+        configureErratumGameTests("fabric")
+    }
+    forge("version:forge:20.1") {
+        minecraftVersion.set("1.20.1")
+        loaderVersion.set("47.4.29")
+        mixinPreapplication.set(false)
+        mappings { official() }
+        configureErratumGameTests("forge")
+    }
+    val rootCommon = commonTargets.getByName("common")
+    targets.filter { it.name.startsWith("version:") }.forEach { it.dependsOn.remove(rootCommon) }
 }
 
 tasks.named<Jar>("finalSourcesJar") {
@@ -136,5 +230,6 @@ tasks.named<Jar>("finalSourcesJar") {
     eachFile { path = file.relativeTo(root).invariantSeparatorsPath }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
+
 
 apply(from = "gradle/diagnostics.gradle.kts")

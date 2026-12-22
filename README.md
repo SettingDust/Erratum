@@ -29,6 +29,13 @@ Erratum 在 Minecraft Java 版的数据包加载日志中标出出错的文件�
 
 Fabric Loader 根据嵌套模组的 Minecraft 依赖选择版本。Forge 和 NeoForge 分别读取自己的元数据，外层类使用 Java 17 字节码。NeoForge 在加载 Mixin 前按游戏版本选择实现。`check` 会运行八组诊断回归测试并验证最终归档，不启动游戏。
 
+运行 `bash ./gradlew gameTest`（Windows 用 `./gradlew.bat gameTest`）会加载通用 JAR，分别启动两台独立测试服务器。也可以单独执行下列任务。
+
+- `runVersionFabric261Test` 在 Fabric 26.1.2 上验证嵌套字段、缺失字段、正常解码，以及同目录中正确和错误 JSON 的加载结果。报告位于 `build/gametest-native/versionFabric261/gametest-results.xml`。
+- `runVersionForge201Test` 在 Forge 1.20.1 上验证注册表报错中的数据包、文件和字段路径，并检查正常解码。查看 `build/gametest-native/versionForge201/logs/latest.log` 中的测试汇总。
+
+测试会故意加载错误数据，日志中会出现预期的错误。Forge 1.20.1 的独立 Codec 调用在实测环境中只返回原版消息。注册表加载时，Erratum 会从原始错误中查找唯一匹配的 JSON 值或缺失键。无法确定位置时保留根路径 `$`，无法确定类型时保留 Codec 原因。
+
 要在游戏中验证，可在测试世界的数据包中覆写 `data/minecraft/damage_type/in_fire.json`，将原有 `exhaustion` 的数字改为 `"bad"`，重新打开世界并检查日志。恢复数字后再启动，确认错误消失。
 
 功能参考 [Codecium](https://modrinth.com/mod/codecium) 和 [Cyanide](https://modrinth.com/mod/cyanide)。
