@@ -25,24 +25,22 @@ val versions = listOf(
     Version("26.3", "26.3", 25, "26.3.0.119"),
 )
 
-private fun minecraft(feature: String, vararg starts: String) =
-    variantsOf(*starts.map { it to "minecraft/$it/$feature" }.toTypedArray())
+internal data class JavaSources(val root: String, val group: String, val files: List<String>)
 
-private val adapters = minecraft("dfu", "1.20.1", "1.21") +
-    minecraft("registry", "1.20.1", "1.21", "1.21.6", "1.21.11", "26.1")
+private fun minecraft(group: String, files: List<String>, vararg starts: String) =
+    variantsOf(*starts.map { start ->
+        val name = if (group == "common") group else group + start.replace('.', '_')
+        start to JavaSources("src/minecraft/$start/java", name, files)
+    }.toTypedArray())
 
-private val reload = minecraft("reload", "1.20.1", "1.21.2", "1.21.4", "26.3")
-private val neoReload = variantsOf("26.3" to "neoforge/26.3/reload")
+private val shared = JavaSources("src/shared/java", "common", listOf("**/*.java"))
+private val adapters = minecraft("common", listOf("**/ListMixin.java", "**/ListIndex.java"), "1.20.1", "1.21") +
+    minecraft("registry", listOf("**/RegistryDataLoaderMixin.java"), "1.20.1", "1.21", "1.21.6", "1.21.11", "26.1")
+private val reloadFiles = listOf("**/JsonReloadMixin.java")
+private val reload = minecraft("reload", reloadFiles, "1.20.1", "1.21.2", "1.21.4", "26.3")
+private val neoReload = variantsOf("26.3" to JavaSources("src/neoforge/26.3/java", "reload26_3", reloadFiles))
 
-fun Version.javaRoots(neo: Boolean): List<String> {
+internal fun Version.javaSources(neo: Boolean): List<JavaSources> {
     val override = if (neo) neoReload.forVersion(game) else emptyList()
-    val features = adapters.forVersion(game) + override.ifEmpty { reload.forVersion(game) }
-    return listOf("src/shared/java") + features.map { "src/$it/java" }
-}
-
-// Give every distinct source implementation one stable name in the merged JAR.
-fun neoGroup(root: String): String {
-    val parts = root.split('/')
-    if (parts[1] == "shared" || parts[3] == "dfu") return "common"
-    return parts[3] + parts[2].replace(".", "_")
+    return listOf(shared) + adapters.forVersion(game) + override.ifEmpty { reload.forVersion(game) }
 }

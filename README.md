@@ -30,7 +30,7 @@ NeoForge 用户还需要安装 [Preloading Tricks 4.0.1](https://modrinth.com/mo
 ## 源码布局
 
 - `src/shared` 存放所有版本共用的诊断逻辑和 Mixin。
-- `src/minecraft/<起始版本>/` 按 `dfu`、`registry`、`reload` 分别选择实现。每项沿用到下一个适配起点，具体版本见 [Versions.kt](buildSrc/src/main/kotlin/erratum/Versions.kt)。
+- `src/minecraft/<起始版本>/java` 存放该版本引入的实现。同一目录的不同文件可以沿用到不同版本，选择规则见 [Versions.kt](buildSrc/src/main/kotlin/erratum/Versions.kt)。
 - `src/forge` 和 `src/neoforge` 存放加载器入口、配置和专用适配。`common` 供该加载器的所有版本共用。
 - [MinecraftVersion.java](src/neoforge/compat/java/settingdust/erratum/neo/MinecraftVersion.java) 定义版本区间，Gradle 和 NeoForge 共用。添加适配时，在对应起始版本目录下放入实现，并为新的 NeoForge 适配组注册 Mixin JSON。
 - `src/test` 下的 `diagnostics`、`archive` 和 `gametest` 分别验证诊断逻辑、发行包和游戏内行为。

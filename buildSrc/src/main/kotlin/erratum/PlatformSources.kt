@@ -24,9 +24,12 @@ internal fun platformLine(line: String, prefix: String, suffix: String, families
 }
 
 fun Project.configurePlatformSources(target: MinecraftTarget, row: Version) = with(target) {
-    val roots = row.javaRoots(neo = name.startsWith("neoforge"))
+    val sources = row.javaSources(neo = name.startsWith("neoforge"))
     if (name.startsWith("fabric")) {
-        sourceSet.java.srcDirs(roots)
+        // Later versions can reuse a single file from an older source directory.
+        val selected = sources.map { fileTree(it.root) { include(it.files) } }
+        sourceSet.java.srcDirs(sources.map { it.root }.distinct())
+        sourceSet.java.exclude { entry -> !entry.isDirectory && selected.none { it.contains(entry.file) } }
         // Fabric Loader selects a nested member using its own Minecraft predicate.
         mixins.from(file("src/shared/resources/erratum.mixins.json"))
         return@with
@@ -39,13 +42,13 @@ fun Project.configurePlatformSources(target: MinecraftTarget, row: Version) = wi
     val generated = tasks.register<Sync>("prepare${sourceSet.name.replaceFirstChar { it.uppercase() }}Sources") {
         into(layout.buildDirectory.dir("generated/platform/${sourceSet.name}"))
         inputs.property("namespace", prefix)
-        for (root in roots) {
-            val suffix = if (neo) ".${neoGroup(root)}" else ""
-            val families = versions.filter { it.neoForge != null && root in it.javaRoots(true) }
+        for (source in sources) {
+            val suffix = if (neo) ".${source.group}" else ""
+            val families = versions.filter { it.neoForge != null && source in it.javaSources(true) }
                 .joinToString { "$prefix.MinecraftVersion.${it.family.name}" }
-            inputs.property("scope.$root", "$suffix:$families")
-            from(root) {
-                include("**/*.java")
+            inputs.property("scope.${source.group}.${source.root}", "$suffix:$families")
+            from(source.root) {
+                include(source.files)
                 filter { line: String -> platformLine(line, prefix, suffix, if (neo) families else "") }
                 eachFile {
                     path = path.replace("settingdust/erratum/", "settingdust/erratum/$platform/")
@@ -56,7 +59,7 @@ fun Project.configurePlatformSources(target: MinecraftTarget, row: Version) = wi
     }
     sourceSet.java.srcDir(generated)
     if (neo) {
-        for (group in roots.map(::neoGroup).distinct()) {
+        for (group in sources.map { it.group }.distinct()) {
             val suffix = if (group == "common") "" else ".$group"
             mixins.from(file("src/neoforge/common/resources/erratum.neo$suffix.mixins.json"))
         }

@@ -175,6 +175,8 @@ tasks.named<Jar>("finalSourcesJar") {
     destinationDirectory.set(layout.buildDirectory.dir("libs/intermediates"))
     // Preserve the source roots of same-named implementations across mappings.
     val root = projectDir
+    // Loader-specific adapters otherwise appear only as relocated generated sources.
+    from("src/neoforge") { include("*/java/**/*.java") }
     eachFile {
         path = file.relativeTo(root).invariantSeparatorsPath
         if (path.startsWith("src/test/")) exclude()
