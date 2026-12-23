@@ -24,7 +24,6 @@ public final class Diagnostics {
         final Frame parent;
         final String field;
         final int index;
-        boolean childFailed;
 
         Frame(Frame parent, String field, int index) {
             this.parent = parent;
@@ -36,9 +35,7 @@ public final class Diagnostics {
             Frame previous = CURRENT.get();
             CURRENT.set(this);
             try {
-                var result = decode.get();
-                if (parent != null && result.error().isPresent()) parent.childFailed = true;
-                return result;
+                return decode.get();
             } finally {
                 if (previous == null) CURRENT.remove();
                 else CURRENT.set(previous);
@@ -72,22 +69,16 @@ public final class Diagnostics {
         }
         if (result.error().isEmpty()) return result;
         String prefix = location(pack, file) + " | ";
-        if (root.childFailed) {
-            return result.mapError(message -> prefix + (message.contains(PATH) ? message : PATH + " | " + message));
-        }
-        // A fallback search runs when DFU materializes the error, possibly after a reload.
         if (input instanceof JsonElement json) {
-            JsonElement snapshot = json.deepCopy();
-            return result.mapError(message -> prefix + describeSource(snapshot, decoder, message));
+            return result.mapError(message -> prefix + (message.startsWith(PATH)
+                    ? message : describeSource(json, decoder, message)));
         }
         return annotate(result, prefix, "", decoder, () -> input);
     }
 
     // Forge can load DFU outside the Mixin transformer. Only use unambiguous JSON evidence.
     private static String describeSource(JsonElement json, Decoder<?> decoder, String message) {
-        if (message.startsWith("No key ")
-                || message.startsWith("Not a number: ") || message.startsWith("Not a string: ")
-                || message.startsWith("Not a boolean: ")) {
+        if (message.startsWith("No key ") || errorType(message) != null) {
             var match = new JsonFailure(message);
             if (match.find(json, "", 0) && match.path != null && !match.path.isEmpty()) {
                 return describe(match.path, render(match.value, null), null, message);
@@ -184,9 +175,6 @@ public final class Diagnostics {
         var result = frame.run(decode);
         if (result.error().isEmpty()) return result;
         String path = frame.path();
-        if (frame.childFailed) {
-            return result.mapError(message -> message.contains(PATH + path) ? message : PATH + path + " | " + message);
-        }
         return annotate(result, "", path, decoder, value);
     }
 
@@ -199,7 +187,8 @@ public final class Diagnostics {
             // Third-party maps and values may not support diagnostic reads or rendering.
             return result.mapError(message -> prefix + PATH + path + " | " + message);
         }
-        return result.mapError(message -> prefix + describe(path, actual, decoder, message));
+        return result.mapError(message -> prefix + (path.isEmpty() || !message.contains(PATH + path)
+                ? describe(path, actual, decoder, message) : message));
     }
 
     private static String render(Object value, Decoder<?> decoder) {
@@ -228,14 +217,22 @@ public final class Diagnostics {
         // A child error can be propagated verbatim or joined with other errors.
         int split = message.indexOf(": ");
         if (split >= 0 && message.substring(split + 2).equals(actual)) {
-            switch (message.substring(0, split)) {
-                case "Not a number": return "number";
-                case "Not a string": return "string";
-                case "Not a boolean": return "boolean";
-                case "Not a map", "Not a JSON object": return "object";
-                case "Not a list", "Not a JSON array": return "list";
-            }
+            String type = errorType(message);
+            if (type != null) return type;
         }
         return "a valid value (see codec error)";
+    }
+
+    private static String errorType(String message) {
+        int split = message.indexOf(": ");
+        if (split < 0) return null;
+        return switch (message.substring(0, split)) {
+            case "Not a number" -> "number";
+            case "Not a string" -> "string";
+            case "Not a boolean" -> "boolean";
+            case "Not a map", "Not a JSON object", "Not a json object" -> "object";
+            case "Not a list", "Not a JSON array", "Not a json array" -> "list";
+            default -> null;
+        };
     }
 }

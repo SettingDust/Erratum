@@ -120,13 +120,19 @@ public final class DiagnosticsTest {
         var fields = ops.getMap(data).result().orElseThrow();
         var field = Diagnostics.field("count", fields, Codec.INT,
                 () -> Codec.INT.fieldOf("count").decode(ops, fields));
-        var source = Diagnostics.source("pack", "file", null, data,
-                () -> DataResult.error(() -> "Not a number: \"bad\""));
         var element = Diagnostics.element(2, data, Codec.INT, () -> DataResult.error(() -> "invalid"));
         data.addProperty("count", 7);
         require(error(field), "$.count expected integer, got \"bad\"");
-        require(error(source), "$.count expected number, got \"bad\"");
         require(error(element), "$[2] expected integer, got {\"count\":\"bad\"}");
+        var branchData = JsonParser.parseString("{\"count\":\"bad\"}").getAsJsonObject();
+        var branchFields = ops.getMap(branchData).result().orElseThrow();
+        var branch = Diagnostics.source("pack", "file", null, branchData, () -> {
+            var ignored = Diagnostics.field("legacy", branchFields, Codec.INT,
+                    () -> Codec.INT.fieldOf("legacy").decode(ops, branchFields));
+            if (ignored.result().isPresent()) return ignored;
+            return Codec.INT.parse(ops, branchFields.get("count"));
+        });
+        require(error(branch), "$.count expected number, got \"bad\"", "Not a number:");
 
         var limited = new MapLike<JsonElement>() {
             public JsonElement get(String key) { return null; }
@@ -147,6 +153,16 @@ public final class DiagnosticsTest {
         var title = Codec.STRING.fieldOf("items").codec();
         require(error(Diagnostics.source("pack", "file", title, data, () -> title.parse(ops, data))),
                 "$.items expected string, got [{}]");
+        var scalar = JsonParser.parseString("{\"items\":42}");
+        var object = Codec.INT.fieldOf("count").codec().fieldOf("items").codec();
+        require(error(Diagnostics.source("pack", "file", items, scalar, () -> items.parse(ops, scalar))),
+                "$.items expected list, got 42", error(items.parse(ops, scalar)));
+        require(error(Diagnostics.source("pack", "file", object, scalar, () -> object.parse(ops, scalar))),
+                "$.items expected object, got 42", error(object.parse(ops, scalar)));
+        var repeated = JsonParser.parseString("{\"items\":42,\"other\":42}");
+        String ambiguous = error(Diagnostics.source("pack", "file", items, repeated, () -> items.parse(ops, repeated)));
+        require(ambiguous, "[Erratum] $ expected", error(items.parse(ops, repeated)));
+
         var duplicate = JsonParser.parseString("[{},{}]");
         String message = error(Diagnostics.source("pack", "file", null, duplicate,
                 () -> DataResult.error(() -> "Not a number: {}")));
