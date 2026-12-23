@@ -141,6 +141,23 @@ internal class NamedProducers(private val project: Project) {
         val releaseRoots = releaseRequests.associateWith(::select)
         releaseRoots.forEach { (request, role) -> request.output.set(role.release) }
         val graph = PackagingGraph(project, packaging, development, roles)
+        // Only development outputs need the resolved membership during configuration.
+        if (packaging?.devEnabled != true && requests.isEmpty()) {
+            val releaseGraph by lazy { graph.apply { resolve(releaseRoots.values) } }
+            graph.parts.forEach { part ->
+                part.includeJarTask.configure {
+                    dependsOn(project.provider { releaseGraph.partRoles.getValue(part).map { it.compilation.packaged() } })
+                }
+            }
+            roles.filterNot { development.contains(it.target) }.forEach { role ->
+                role.compilation.packaged().configure {
+                    dependsOn(project.provider { releaseGraph.releaseDependencies[role].orEmpty() })
+                }
+            }
+            connected = true
+            development.finish { _, _ -> }
+            return
+        }
         graph.resolve(releaseRoots.values)
         val outputs = graph.outputs
         fun edges(role: ProductionRole): List<NamedEdge> {
