@@ -34,7 +34,7 @@ fun Project.configureErratumPackaging() {
             descriptor.get().asFile.writeText("""
                 modLoader="lowcodefml"
                 loaderVersion="[47,)"
-                license="ARR"
+                license="Apache-2.0"
 
                 [[mods]]
                 modId="erratum_container"
@@ -47,10 +47,12 @@ fun Project.configureErratumPackaging() {
 
     tasks.named<Jar>("finalJar") {
         from(containerResources) { into("META-INF") }
+        from("LICENSE") { into("META-INF") }
         from(fabricIcon) { into(iconDirectory) }
     }
 
     tasks.named<Jar>("finalSourcesJar") {
+        from("LICENSE") { into("META-INF") }
         destinationDirectory.set(layout.buildDirectory.dir("libs/intermediates"))
         // Preserve the source roots of same-named implementations across mappings.
         val root = projectDir

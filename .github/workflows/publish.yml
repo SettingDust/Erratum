@@ -1,0 +1,79 @@
+name: Publish Erratum
+
+on:
+  push:
+    tags: ['[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Check release version and credentials
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+        run: |
+          grep -Fx "version=$GITHUB_REF_NAME" gradle.properties || { echo "Tag must match gradle.properties"; exit 1; }
+          : "${MODRINTH_TOKEN:?Missing MODRINTH_TOKEN}"
+          : "${CURSEFORGE_TOKEN:?Missing CURSEFORGE_TOKEN}"
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+            25
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build and verify the universal JAR
+        run: |
+          bash ./gradlew :buildSrc:test build --stacktrace --max-workers=2
+          jars=(build/libs/erratum-*.jar)
+          test "${#jars[@]}" -eq 1
+          test -s "build/libs/erratum-$GITHUB_REF_NAME.jar"
+
+      - name: Publish to Modrinth and CurseForge
+        uses: SettingDust/game-publish@main
+        with:
+          rollback: false
+          modrinth-id: 3pyoCyGG
+          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
+          curseforge-id: '1897138'
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          name: Erratum ${{ github.ref_name }}
+          version: ${{ github.ref_name }}
+          version-type: release
+          files: build/libs/erratum-${{ github.ref_name }}.jar
+          environment: client | server
+          loaders: |
+            fabric
+            forge
+            neoforge
+          game-versions: |
+            1.20.1
+            >=1.21.0 <=1.21.11
+            >=26.1.0 <=26.1.2
+            26.2.0
+            26.3.0
+            >=26.4.0 <=26.4.1
+          game-version-filter: releases
+          java: |
+            17
+            21
+            25
+          # Both platforms apply relations to the whole file, across all loaders.
+          dependencies: preloading-tricks(optional)
+          changelog: |
+            **NeoForge requires [Preloading Tricks](https://modrinth.com/mod/preloading-tricks) 4.0.1 or newer.**
+            Install the same Erratum JAR on the client or server.
+
+            - Minecraft 1.20.1 — Fabric or Forge
+            - Minecraft 1.21–1.21.11 and 26.1–26.4.1 — Fabric or NeoForge
+            - Fabric requires Loader 0.20 or newer.

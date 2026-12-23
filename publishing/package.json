@@ -1,0 +1,7 @@
+{
+  "name": "erratum-projects",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "dependencies": { "playwright-core": "1.66.1" }
+}

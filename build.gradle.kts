@@ -24,6 +24,7 @@ cloche {
     metadata {
         modId.set("erratum")
         name.set("Erratum")
+        license.set("Apache-2.0")
     }
     common {}
     val fabrics = mutableListOf<MinecraftTarget>()

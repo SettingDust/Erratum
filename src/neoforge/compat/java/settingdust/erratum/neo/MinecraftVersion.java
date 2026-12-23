@@ -11,7 +11,7 @@ public enum MinecraftVersion {
     V1216("1.21.6", "1.21.10"),
     V12111("1.21.11", "1.21.11"),
     V26_1("26.1", "26.2"),
-    V26_3("26.3", "26.4");
+    V26_3("26.3", "26.4.1");
 
     public final String first;
     public final String last;

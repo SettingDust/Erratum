@@ -2,6 +2,8 @@
 
 Erratum 在 Minecraft Java 版的数据包加载日志中标出出错的文件和字段。模组 ID 为 `erratum`，Java 包名为 `settingdust.erratum`。
 
+[English · Modrinth / CurseForge](README.publish.md)
+
 ## 安装
 
 将 `build/libs/erratum-0.1.0.jar` 放进客户端或服务器的 `mods/` 目录。所有支持的版本和加载器都使用这一个文件。升级时请先移除原来按版本分发的 Erratum。Fabric 需要 Fabric Loader 0.20 或更新版本。
@@ -9,7 +11,7 @@ Erratum 在 Minecraft Java 版的数据包加载日志中标出出错的文件�
 | Minecraft | 加载器 |
 | --- | --- |
 | 1.20.1 | Forge、Fabric |
-| 1.21–1.21.11、26.1–26.4 | NeoForge、Fabric |
+| 1.21–1.21.11、26.1–26.4.1 | NeoForge、Fabric |
 
 NeoForge 用户还需要安装 [Preloading Tricks 4.0.1](https://modrinth.com/mod/preloading-tricks/version/IaZWHLw3)。把它和 Erratum 放在同一个 `mods/` 目录。它在加载早期跳过标记为 `LexForge` 的子包，避免 Forge 专用 Mixin 和 MixinExtras 进入 NeoForge。Fabric 和 Forge 1.20.1 使用 Erratum 时无需额外安装此前置。
 
@@ -62,3 +64,11 @@ Fabric 和新版 NeoForge 任务在启动前会清除旧 XML 报告，结束后�
 要在游戏中验证，可在测试世界的数据包中覆写 `data/minecraft/damage_type/in_fire.json`，将原有 `exhaustion` 的数字改为 `"bad"`，重新打开世界并检查日志。恢复数字后再启动，确认错误消失。
 
 功能参考 [Codecium](https://modrinth.com/mod/codecium) 和 [Cyanide](https://modrinth.com/mod/cyanide)。
+
+## 发布到 Modrinth 和 CurseForge
+
+在 GitHub Actions Secrets 中配置 `MODRINTH_TOKEN` 和 `CURSEFORGE_TOKEN`。确认两个项目都已准备好接收文件，首次上传可能触发平台审核。
+
+将 `gradle.properties` 的 `version` 更新为发行版本，提交后推送同名标签（例如 `0.1.0`，不加 `v`）。[发布工作流](.github/workflows/publish.yml)会校验版本、构建并上传唯一的通用 JAR。普通分支推送和 PR 只执行 CI。
+
+两个平台按整个文件标记依赖，因此 Preloading Tricks 标为可选，发布说明中注明 NeoForge 必装。若只有一站上传成功，工作流保留成功的文件，核对两站记录后只补发缺失的一站。
