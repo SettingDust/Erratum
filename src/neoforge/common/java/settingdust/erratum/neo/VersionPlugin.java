@@ -1,6 +1,7 @@
 package settingdust.erratum.neo;
 
-/** FML changed its version API across the supported NeoForge releases. */
+import java.util.ServiceLoader;
+
 public class VersionPlugin extends AbstractVersionMixinPlugin {
     @Override
     public void onLoad(String mixinPackage) {
@@ -13,22 +14,14 @@ public class VersionPlugin extends AbstractVersionMixinPlugin {
     }
 
     private static final class FmlVersion {
-        static final String MINECRAFT = readMinecraftVersion();
-    }
+        static final String MINECRAFT = load();
 
-    private static String readMinecraftVersion() {
-        try {
-            Class<?> loader = Class.forName("net.neoforged.fml.loading.FMLLoader");
-            Object info;
-            try {
-                info = loader.getMethod("versionInfo").invoke(null);
-            } catch (NoSuchMethodException newerFml) {
-                Object current = loader.getMethod("getCurrent").invoke(null);
-                info = loader.getMethod("getVersionInfo").invoke(current);
-            }
-            return (String) info.getClass().getMethod("mcVersion").invoke(info);
-        } catch (ReflectiveOperationException failure) {
-            throw new IllegalStateException("Erratum could not determine the NeoForge game version", failure);
+        private static String load() {
+            var providers = ServiceLoader.load(MinecraftVersionProvider.class, VersionPlugin.class.getClassLoader()).iterator();
+            if (!providers.hasNext()) throw new IllegalStateException("Missing Erratum Minecraft version provider");
+            var provider = providers.next();
+            if (providers.hasNext()) throw new IllegalStateException("Multiple Erratum Minecraft version providers");
+            return provider.minecraftVersion();
         }
     }
 }

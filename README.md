@@ -41,6 +41,8 @@ NeoForge 用户还需要安装 [Preloading Tricks 4.0.1](https://modrinth.com/mo
 
 Fabric Loader 根据嵌套模组的 Minecraft 依赖选择版本。Gradle 为 Forge 生成 `lowcodefml` 外层描述，真正的 Forge 入口和依赖位于标记为 `LexForge` 的子包内。外层类使用 Java 17 字节码。
 
+NeoForge 的 Mixin 插件通过 Java SPI 获取 Minecraft 版本。`NeoForgeVersionProvider` 在 Mixin 初始化阶段从 `LoadingModList` 读取 `minecraft` 的版本。`verifyUniversalJar` 检查发行包能否发现唯一的版本提供者。
+
 NeoForge 按共享、注册表和重载三类实现分组。构建时根据各版本选中的源码目录生成 `@RequiresMinecraft`，插件在 `shouldApplyMixin` 中读取类注解。`check` 运行八组诊断回归测试，并按发行包中实际注册的配置检查每个版本的五个注入点。`./gradlew :buildSrc:test build` 还会运行构建逻辑测试。两条命令都不启动游戏。
 
 运行 `bash ./gradlew gameTest`（Windows 用 `./gradlew.bat gameTest`）会加载通用 JAR，分别启动两台独立测试服务器。也可以单独执行下列任务。

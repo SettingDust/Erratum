@@ -5,6 +5,8 @@ import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.metadata.version.VersionPredicate;
 import net.fabricmc.loader.api.Version;
 import settingdust.erratum.neo.VersionPlugin;
+import settingdust.erratum.neo.MinecraftVersionProvider;
+import settingdust.erratum.neo.NeoForgeVersionProvider;
 import settingdust.erratum.neo.MinecraftVersion;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
@@ -27,6 +29,9 @@ public final class ArchiveTest {
 
     public static void main(String[] args) throws Exception {
         Path file = Path.of(args[0]);
+        var providers = java.util.ServiceLoader.load(MinecraftVersionProvider.class, VersionPlugin.class.getClassLoader())
+                .stream().map(java.util.ServiceLoader.Provider::type).toList();
+        require(providers.equals(java.util.List.of(NeoForgeVersionProvider.class)), "Version providers: " + providers);
         var targets = new HashMap<MinecraftVersion, Path>();
         for (int i = 1; i < args.length; i += 2) {
             var family = MinecraftVersion.valueOf(args[i]);

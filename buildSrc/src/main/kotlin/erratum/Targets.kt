@@ -21,6 +21,9 @@ fun Project.configureVersion(target: MinecraftTarget, row: Version, preloader: F
     metadata.icon.set("$iconDirectory/$iconFile")
     tasks.named<ProcessResources>(sourceSet.processResourcesTaskName) {
         from(iconFile) { into(iconDirectory) }
+        if (target is NeoforgeTarget) {
+            from("src/neoforge/common/resources") { include("META-INF/services/**") }
+        }
     }
     // Forge scans the entire outer archive. Keep its classes readable on Java 17.
     val release = if (fabric) row.javaRelease else 17
