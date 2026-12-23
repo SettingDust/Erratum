@@ -1,7 +1,6 @@
 package settingdust.erratum.neo;
 
 import java.io.IOException;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import org.objectweb.asm.Type;
@@ -12,17 +11,11 @@ import org.spongepowered.asm.service.MixinService;
 import org.spongepowered.asm.util.Annotations;
 
 public abstract class AbstractVersionMixinPlugin implements IMixinConfigPlugin {
-    private final RequiresMinecraft group = getClass().getDeclaredAnnotation(RequiresMinecraft.class);
-
     protected abstract String minecraftVersion();
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         String version = minecraftVersion();
-        if (group != null && Arrays.stream(group.value()).noneMatch(v -> v.matches(version))) {
-            return false;
-        }
-
         var rule = Annotations.getVisible(readMixin(mixinClassName), RequiresMinecraft.class);
         if (rule == null) return true;
         List<String[]> values = Annotations.getValue(rule, "value");
