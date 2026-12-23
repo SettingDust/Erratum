@@ -7,6 +7,11 @@ import com.mojang.serialization.*;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class DiagnosticsTest {
+    private static DataResult<Integer> nestedFailure(int depth) {
+        if (depth == 0) return DataResult.error(() -> "outside range");
+        return Diagnostics.element(depth, -1, Codec.INT, () -> nestedFailure(depth - 1));
+    }
+
     public static void main(String[] args) {
         JsonOps ops = JsonOps.INSTANCE;
         var causeForLog = new IllegalArgumentException("bad");
@@ -22,6 +27,16 @@ public final class DiagnosticsTest {
         JsonElement item = root.getAsJsonObject().getAsJsonArray("rules").get(1);
         MapLike<JsonElement> entry = ops.getMap(item).result().orElseThrow();
         DataResult<Integer> failure = Codec.INT.fieldOf("max.count").decode(ops, entry);
+
+        var inner = new AtomicReference<DataResult<Integer>>();
+        var outer = Diagnostics.field("rules", fields, Codec.INT, () -> {
+            inner.set(Diagnostics.source("pack", "nested", Codec.INT, item, () -> nestedFailure(10)));
+            return nestedFailure(1);
+        });
+        // Both messages are read after the same stack slots have been reused.
+        require(error(outer), "$.rules[1] expected integer", "outside range");
+        require(error(inner.get()), "$[10][9][8][7][6][5][4][3][2][1] expected integer", "outside range");
+
         DataResult<Integer> result = Diagnostics.source("file/demo.zip", "data/test/rules.json", Codec.INT, root,
                 () -> Diagnostics.field("rules", fields, Codec.INT.listOf(),
                         () -> Diagnostics.element(1, item, Codec.INT,

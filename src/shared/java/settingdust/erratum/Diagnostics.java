@@ -6,12 +6,12 @@ import com.google.gson.JsonNull;
 import com.mojang.serialization.*;
 import org.slf4j.LoggerFactory;
 
+import java.util.Arrays;
 import java.util.function.Supplier;
 
 public final class Diagnostics {
     private static final String PATH = "[Erratum] $";
-    // DFU may evaluate mapError long after decode returns. Capture the path before unwinding.
-    private static final ThreadLocal<Frame> CURRENT = new ThreadLocal<>();
+    private static final ThreadLocal<DecodePath> CURRENT = ThreadLocal.withInitial(DecodePath::new);
 
     public static Object[] logArguments(String pack, String file, Object[] args) {
         Object[] values = new Object[args.length + 1];
@@ -20,38 +20,33 @@ public final class Diagnostics {
         return values;
     }
 
-    private static final class Frame {
-        final Frame parent;
-        final String field;
-        final int index;
+    // Reuse slots across siblings. Only a failed decode needs a path that outlives the stack.
+    private static final class DecodePath {
+        private String[] fields = new String[8];
+        private int[] indices = new int[8];
+        private int depth;
+        private int root;
 
-        Frame(Frame parent, String field, int index) {
-            this.parent = parent;
-            this.field = field;
-            this.index = index;
-        }
-
-        <A> DataResult<A> run(Supplier<DataResult<A>> decode) {
-            Frame previous = CURRENT.get();
-            CURRENT.set(this);
-            try {
-                return decode.get();
-            } finally {
-                if (previous == null) CURRENT.remove();
-                else CURRENT.set(previous);
+        void push(String field, int index) {
+            if (depth == fields.length) {
+                fields = Arrays.copyOf(fields, depth * 2);
+                indices = Arrays.copyOf(indices, depth * 2);
             }
+            fields[depth] = field;
+            indices[depth++] = index;
         }
 
-        String path() {
+        void pop() {
+            fields[--depth] = null;
+        }
+
+        String snapshot() {
             var path = new StringBuilder();
-            appendTo(path);
+            for (int i = root; i < depth; i++) {
+                if (fields[i] != null) path.append(fieldKey(fields[i]));
+                else if (indices[i] >= 0) path.append('[').append(indices[i]).append(']');
+            }
             return path.toString();
-        }
-
-        void appendTo(StringBuilder path) {
-            if (parent != null) parent.appendTo(path);
-            if (field != null) path.append(fieldKey(field));
-            else if (index >= 0) path.append('[').append(index).append(']');
         }
     }
 
@@ -60,12 +55,16 @@ public final class Diagnostics {
     public static <A> DataResult<A> source(String pack, String file, Decoder<?> decoder, Object input,
             Supplier<DataResult<A>> decode) {
         DataResult<A> result;
-        var root = new Frame(null, null, -1);
+        var path = CURRENT.get();
+        int previousRoot = path.root;
+        path.root = path.depth;
         try {
-            result = root.run(decode);
+            result = decode.get();
         } catch (RuntimeException failure) {
             syntax(pack, file, failure);
             throw failure;
+        } finally {
+            path.root = previousRoot;
         }
         if (result.error().isEmpty()) return result;
         String prefix = location(pack, file) + " | ";
@@ -144,8 +143,7 @@ public final class Diagnostics {
 
     public static <A> DataResult<A> field(String name, MapLike<?> fields, Decoder<?> decoder,
             Supplier<DataResult<A>> decode) {
-        var frame = new Frame(CURRENT.get(), name, -1);
-        return at(frame, decoder, () -> fieldValue(fields, name), decode);
+        return at(name, -1, fields, null, decoder, decode);
     }
 
     // Only JsonOps maps guarantee JSON keys and support checking for explicit nulls.
@@ -166,16 +164,25 @@ public final class Diagnostics {
 
     public static <A> DataResult<A> element(int index, Object value, Decoder<?> decoder,
             Supplier<DataResult<A>> decode) {
-        var frame = new Frame(CURRENT.get(), null, index);
-        return at(frame, decoder, () -> value == null ? JsonNull.INSTANCE : value, decode);
+        return at(null, index, null, value, decoder, decode);
     }
 
-    private static <A> DataResult<A> at(Frame frame, Decoder<?> decoder, Supplier<Object> value,
-            Supplier<DataResult<A>> decode) {
-        var result = frame.run(decode);
-        if (result.error().isEmpty()) return result;
-        String path = frame.path();
-        return annotate(result, "", path, decoder, value);
+    private static <A> DataResult<A> at(String name, int index, MapLike<?> fields, Object value,
+            Decoder<?> decoder, Supplier<DataResult<A>> decode) {
+        var path = CURRENT.get();
+        path.push(name, index);
+        DataResult<A> result;
+        String snapshot;
+        try {
+            result = decode.get();
+            if (result.error().isEmpty()) return result;
+            snapshot = path.snapshot();
+        } finally {
+            path.pop();
+        }
+        return annotate(result, "", snapshot, decoder, fields != null
+                ? () -> fieldValue(fields, name)
+                : () -> value == null ? JsonNull.INSTANCE : value);
     }
 
     private static <A> DataResult<A> annotate(DataResult<A> result, String prefix, String path,
