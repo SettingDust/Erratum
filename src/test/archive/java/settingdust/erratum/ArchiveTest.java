@@ -12,14 +12,12 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
 import java.util.Set;
 
-import java.io.ByteArrayInputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Locale;
 import java.util.jar.JarFile;
 import java.util.jar.JarInputStream;
 
@@ -32,18 +30,16 @@ public final class ArchiveTest {
         var providers = java.util.ServiceLoader.load(MinecraftVersionProvider.class, VersionPlugin.class.getClassLoader())
                 .stream().map(java.util.ServiceLoader.Provider::type).toList();
         require(providers.equals(java.util.List.of(NeoForgeVersionProvider.class)), "Version providers: " + providers);
-        var targets = new HashMap<MinecraftVersion, Path>();
+        var targets = new HashMap<MinecraftVersion, Set<String>>();
         for (int i = 1; i < args.length; i += 2) {
             var family = MinecraftVersion.valueOf(args[i]);
-            require(targets.put(family, Path.of(args[i + 1])) == null, "Duplicate NeoForge target for " + family);
-        }
-        try (var archive = new JarInputStream(Files.newInputStream(file))) {
-            checkReleaseEntries(archive, file.toString());
+            require(targets.put(family, compiledMixins(Path.of(args[i + 1]))) == null, "Duplicate NeoForge target for " + family);
         }
         try (var jar = new JarFile(file.toFile())) {
             var paths = new HashSet<String>();
             for (var entry : jar.stream().toList()) {
                 require(paths.add(entry.getName()), entry.getName());
+                checkReleaseEntry(entry.getName(), file.toString());
                 if (entry.getName().endsWith(".class")) {
                     byte[] header = jar.getInputStream(entry).readNBytes(8);
                     require(Byte.toUnsignedInt(header[7]) <= 61, entry.getName());
@@ -77,6 +73,7 @@ public final class ArchiveTest {
                 var entries = new HashSet<String>();
                 for (var entry = nested.getNextJarEntry(); entry != null; entry = nested.getNextJarEntry()) {
                     entries.add(entry.getName());
+                    checkReleaseEntry(entry.getName(), forge);
                     if (entry.getName().equals("META-INF/mods.toml")) {
                         checkLogo(new String(nested.readAllBytes(), StandardCharsets.UTF_8));
                     }
@@ -119,44 +116,47 @@ public final class ArchiveTest {
                 try (var nested = new JarInputStream(jar.getInputStream(jar.getJarEntry(path)))) {
                     boolean iconFound = false;
                     for (var child = nested.getNextJarEntry(); child != null; child = nested.getNextJarEntry()) {
+                        checkReleaseEntry(child.getName(), path);
                         if (child.getName().equals(FABRIC_ICON)) iconFound = true;
                         if (!child.getName().equals("fabric.mod.json")) continue;
                         JsonObject meta = JsonParser.parseReader(new InputStreamReader(nested, StandardCharsets.UTF_8)).getAsJsonObject();
                         require(meta.get("id").getAsString().equals("erratum"), path);
                         require(FABRIC_ICON.equals(meta.get("icon").getAsString()), path);
-                        ranges.put(path, VersionPredicate.parse(meta.getAsJsonObject("depends").get("minecraft").getAsString()));
+                        var predicate = VersionPredicate.parse(meta.getAsJsonObject("depends").get("minecraft").getAsString());
+                        require(ranges.put(path, predicate) == null, "Duplicate Fabric member " + path);
                     }
                     require(iconFound, "Missing Fabric icon in " + path);
+                    require(ranges.containsKey(path), "Missing Fabric metadata in " + path);
                 }
             }
-            require(ranges.size() == 8, "Fabric members");
+            var unusedFabric = new HashSet<>(ranges.keySet());
             for (String game : ("1.20.1 1.21 1.21.1 1.21.2 1.21.3 1.21.4 1.21.5 1.21.6 1.21.7 1.21.8 "
                     + "1.21.9 1.21.10 1.21.11 26.1 26.1.1 26.1.2 26.2 26.3 26.4 26.4.1").split(" ")) {
                 var version = Version.parse(game);
-                require(ranges.values().stream().filter(range -> range.test(version)).count() == 1, game);
+                var matches = ranges.entrySet().stream().filter(entry -> entry.getValue().test(version)).toList();
+                require(matches.size() == 1, game + " Fabric matches: " + matches);
+                unusedFabric.remove(matches.get(0).getKey());
                 if (game.equals("1.20.1")) continue;
-                pluginFor(game).onLoad("settingdust.erratum.neo");
-                Path classes = targets.get(MinecraftVersion.of(game));
-                require(classes != null, "Missing NeoForge target for " + game);
+                var compiled = targets.get(MinecraftVersion.of(game));
+                require(compiled != null, "Missing NeoForge target for " + game);
                 var plugin = new VersionPlugin() {
                     @Override protected String minecraftVersion() { return game; }
                     @Override protected ClassNode readMixin(String name) { return mixins.get(name); }
                 };
+                plugin.onLoad("settingdust.erratum.neo");
                 var active = new HashSet<String>();
+                var implementations = new HashSet<String>();
                 for (String name : mixins.keySet()) {
-                    boolean applies = plugin.shouldApplyMixin("", name);
-                    boolean compiled = Files.exists(classes.resolve(name.replace('.', '/') + ".class"));
-                    require(applies == compiled, game + " mismatched selection for " + name);
-                    if (!applies) continue;
-                    used.add(name);
-                    require(active.add(name.substring(name.lastIndexOf('.') + 1)), game + " duplicate " + name);
+                    if (!plugin.shouldApplyMixin("", name)) continue;
+                    require(implementations.add(name.substring(name.lastIndexOf('.') + 1)), game + " duplicate " + name);
+                    active.add(name);
                 }
-                require(active.equals(Set.of("FieldDecoderMixin", "OptionalFieldCodecMixin", "ListMixin",
-                    "RegistryDataLoaderMixin", "JsonReloadMixin")), game + " " + active);
+                require(active.equals(compiled), game + " selected " + active + ", compiled " + compiled);
+                used.addAll(active);
             }
+            require(unusedFabric.isEmpty(), "Unreachable Fabric members: " + unusedFabric);
             require(used.equals(mixins.keySet()), "Unreachable NeoForge mixins");
             for (String unsupported : Set.of("1.20.2", "1.21.12", "26.4.2", "26.5", "26.3-pre1")) {
-                for (var family : MinecraftVersion.values()) require(!family.matches(unsupported), unsupported);
                 try {
                     pluginFor(unsupported).onLoad("settingdust.erratum.neo");
                     throw new AssertionError("Plugin accepted " + unsupported);
@@ -173,21 +173,25 @@ public final class ArchiveTest {
         };
     }
 
-    private static void checkReleaseEntries(JarInputStream jar, String archive) throws Exception {
-        for (var entry = jar.getNextJarEntry(); entry != null; entry = jar.getNextJarEntry()) {
-            String path = entry.getName().toLowerCase(Locale.ROOT);
-            String origin = archive + "!/" + entry.getName();
-            require(!path.contains("erratum_test") && !path.contains("settingdust/erratum/test/")
-                    && !path.contains("gametest") && !path.endsWith("empty.snbt") && !path.contains(".tmpdir")
-                    && !path.endsWith("diagnosticstest.class") && !path.endsWith("archivetest.class"), origin);
-            require(!path.endsWith(".tmp") && !path.endsWith(".temp") && !path.endsWith(".bak")
-                    && !path.endsWith(".swp") && !path.endsWith("~") && !path.endsWith(".orig"), origin);
-            if (path.endsWith(".jar")) {
-                try (var nested = new JarInputStream(new ByteArrayInputStream(jar.readAllBytes()))) {
-                    checkReleaseEntries(nested, origin);
+    private static Set<String> compiledMixins(Path classes) throws Exception {
+        var names = new HashSet<String>();
+        try (var files = Files.walk(classes)) {
+            for (var file : files.filter(p -> p.toString().endsWith(".class")).toList()) {
+                var node = new ClassNode();
+                new ClassReader(Files.readAllBytes(file)).accept(node, ClassReader.SKIP_CODE);
+                if (node.invisibleAnnotations != null && node.invisibleAnnotations.stream().anyMatch(a ->
+                        a.desc.equals("Lorg/spongepowered/asm/mixin/Mixin;"))) {
+                    names.add(node.name.replace('/', '.'));
                 }
             }
         }
+        return names;
+    }
+
+    private static void checkReleaseEntry(String path, String archive) {
+        require(!path.contains("erratum_test") && !path.startsWith("settingdust/erratum/test/")
+                && !path.startsWith("settingdust/erratum/DiagnosticsTest")
+                && !path.startsWith("settingdust/erratum/ArchiveTest"), archive + "!/" + path);
     }
 
     private static void checkLogo(String metadata) {

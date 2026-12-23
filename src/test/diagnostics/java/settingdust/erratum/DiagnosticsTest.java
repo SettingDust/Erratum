@@ -52,6 +52,10 @@ public final class DiagnosticsTest {
         if (enriched.resultOrPartial(message -> {}).orElseThrow() != 42) throw new AssertionError("lost partial");
         if (Diagnostics.source("pack", "file", Codec.INT, 7, () -> Codec.INT.parse(ops, ops.createInt(7))).result().orElseThrow() != 7)
             throw new AssertionError("changed successful decode");
+        var nonJson = Diagnostics.source("pack", "file", Codec.INT, 7, () -> partial);
+        if (!error(nonJson).equals("[Erratum] pack=pack file=file | outside range"))
+            throw new AssertionError(error(nonJson));
+        if (nonJson.resultOrPartial(message -> {}).orElseThrow() != 42) throw new AssertionError("lost source partial");
 
         JsonElement invalid = ops.createString("oops");
         require(error(Diagnostics.source("pack", "file", Codec.INT, invalid,

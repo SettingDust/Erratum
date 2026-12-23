@@ -11,11 +11,17 @@ import org.spongepowered.asm.service.MixinService;
 import org.spongepowered.asm.util.Annotations;
 
 public abstract class AbstractVersionMixinPlugin implements IMixinConfigPlugin {
+    private MinecraftVersion version;
+
     protected abstract String minecraftVersion();
 
     @Override
+    public void onLoad(String mixinPackage) {
+        version = MinecraftVersion.of(minecraftVersion());
+    }
+
+    @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        String version = minecraftVersion();
         var rule = Annotations.getVisible(readMixin(mixinClassName), RequiresMinecraft.class);
         if (rule == null) return true;
         List<String[]> values = Annotations.getValue(rule, "value");
@@ -23,7 +29,7 @@ public abstract class AbstractVersionMixinPlugin implements IMixinConfigPlugin {
             if (entry.length != 2 || !Type.getDescriptor(MinecraftVersion.class).equals(entry[0])) {
                 throw new IllegalStateException("Invalid @RequiresMinecraft on " + mixinClassName);
             }
-            if (MinecraftVersion.valueOf(entry[1]).matches(version)) return true;
+            if (MinecraftVersion.valueOf(entry[1]) == version) return true;
         }
         return false;
     }
@@ -36,7 +42,6 @@ public abstract class AbstractVersionMixinPlugin implements IMixinConfigPlugin {
         }
     }
 
-    @Override public void onLoad(String mixinPackage) {}
     @Override public String getRefMapperConfig() { return null; }
     @Override public void acceptTargets(Set<String> myTargets, Set<String> otherTargets) {}
     @Override public List<String> getMixins() { return null; }

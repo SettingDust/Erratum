@@ -44,7 +44,7 @@ public final class Diagnostics {
             var path = new StringBuilder();
             for (int i = root; i < depth; i++) {
                 if (fields[i] != null) path.append(fieldKey(fields[i]));
-                else if (indices[i] >= 0) path.append('[').append(indices[i]).append(']');
+                else path.append('[').append(indices[i]).append(']');
             }
             return path.toString();
         }
@@ -72,7 +72,7 @@ public final class Diagnostics {
             return result.mapError(message -> prefix + (message.startsWith(PATH)
                     ? message : describeSource(json, decoder, message)));
         }
-        return annotate(result, prefix, "", decoder, () -> input);
+        return result.mapError(message -> prefix + message);
     }
 
     // Forge can load DFU outside the Mixin transformer. Only use unambiguous JSON evidence.
@@ -180,22 +180,22 @@ public final class Diagnostics {
         } finally {
             path.pop();
         }
-        return annotate(result, "", snapshot, decoder, fields != null
+        return annotate(result, snapshot, decoder, fields != null
                 ? () -> fieldValue(fields, name)
                 : () -> value == null ? JsonNull.INSTANCE : value);
     }
 
-    private static <A> DataResult<A> annotate(DataResult<A> result, String prefix, String path,
+    private static <A> DataResult<A> annotate(DataResult<A> result, String path,
             Decoder<?> decoder, Supplier<Object> value) {
         String actual;
         try {
             actual = render(value.get(), decoder);
         } catch (RuntimeException unavailable) {
             // Third-party maps and values may not support diagnostic reads or rendering.
-            return result.mapError(message -> prefix + PATH + path + " | " + message);
+            return result.mapError(message -> PATH + path + " | " + message);
         }
-        return result.mapError(message -> prefix + (path.isEmpty() || !message.contains(PATH + path)
-                ? describe(path, actual, decoder, message) : message));
+        return result.mapError(message -> message.contains(PATH + path)
+                ? message : describe(path, actual, decoder, message));
     }
 
     private static String render(Object value, Decoder<?> decoder) {

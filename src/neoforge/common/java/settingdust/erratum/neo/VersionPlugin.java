@@ -4,11 +4,6 @@ import java.util.ServiceLoader;
 
 public class VersionPlugin extends AbstractVersionMixinPlugin {
     @Override
-    public void onLoad(String mixinPackage) {
-        MinecraftVersion.of(minecraftVersion());
-    }
-
-    @Override
     protected String minecraftVersion() {
         return FmlVersion.MINECRAFT;
     }
