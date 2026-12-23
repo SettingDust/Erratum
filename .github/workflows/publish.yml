@@ -11,7 +11,7 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -24,7 +24,7 @@ jobs:
           : "${MODRINTH_TOKEN:?Missing MODRINTH_TOKEN}"
           : "${CURSEFORGE_TOKEN:?Missing CURSEFORGE_TOKEN}"
 
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: |
