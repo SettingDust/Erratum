@@ -1,5 +1,7 @@
 package erratum
 
+import earth.terrarium.cloche.api.target.FabricTarget
+import earth.terrarium.cloche.api.target.NeoforgeTarget
 import earth.terrarium.cloche.api.target.MinecraftTarget
 import org.gradle.api.Project
 import org.gradle.api.tasks.Sync
@@ -24,8 +26,9 @@ internal fun platformLine(line: String, prefix: String, suffix: String, families
 }
 
 fun Project.configurePlatformSources(target: MinecraftTarget, row: Version) = with(target) {
-    val sources = row.javaSources(neo = name.startsWith("neoforge"))
-    if (name.startsWith("fabric")) {
+    val neo = target is NeoforgeTarget
+    val sources = row.javaSources(neo)
+    if (target is FabricTarget) {
         // Later versions can reuse a single file from an older source directory.
         val selected = sources.map { fileTree(it.root) { include(it.files) } }
         sourceSet.java.srcDirs(sources.map { it.root }.distinct())
@@ -36,8 +39,7 @@ fun Project.configurePlatformSources(target: MinecraftTarget, row: Version) = wi
     }
 
     // Isolate loader namespaces and version-specific Mixins in the merged archive.
-    val platform = if (row.neoForge == null) "forge" else "neo"
-    val neo = platform == "neo"
+    val platform = if (neo) "neo" else "forge"
     val prefix = "settingdust.erratum.$platform"
     val generated = tasks.register<Sync>("prepare${sourceSet.name.replaceFirstChar { it.uppercase() }}Sources") {
         into(layout.buildDirectory.dir("generated/platform/${sourceSet.name}"))
