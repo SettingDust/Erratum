@@ -128,7 +128,10 @@ fun Project.configureGameTests(cloche: ClocheExtension, preloadingTricks: FileCo
                             }
                         }
                     } else if (neo) {
-                        val stagePreloader = stagePreloaderFor(targetName, testDir, preloadingTricks)
+                        val stagePreloader = tasks.register<Sync>("stage${targetName.replaceFirstChar(Char::uppercase)}Preloader") {
+                            from(preloadingTricks)
+                            into(testDir.map { it.dir("mods") })
+                        }
                         server.configure { dependsOn(stagePreloader) }
                         arguments("--tests", "erratum_test:*", "--report", "gametest-results.xml")
                     } else {
