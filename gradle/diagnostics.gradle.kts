@@ -27,10 +27,10 @@ val verifyUniversal = tasks.register<JavaExec>("verifyUniversalJar") {
     classpath = archiveTests.runtimeClasspath
     mainClass.set("settingdust.erratum.ArchiveTest")
     args(universal.get().asFile.absolutePath)
-    for (target in gameSources.filter { it.name.matches(Regex("neoforge[0-9]+")) }) {
-        val classes = target.java.classesDirectory
+    for (row in erratum.versions.filter { it.neoForge != null }) {
+        val classes = gameSources.getByName("neoforge" + row.target.replace(".", "")).java.classesDirectory
         inputs.dir(classes)
-        args(target.name.removePrefix("neoforge"), classes.get().asFile.absolutePath)
+        args(row.family.name, classes.get().asFile.absolutePath)
     }
 }
 tasks.named("check") { dependsOn(verifyUniversal) }

@@ -23,6 +23,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Verify and build the universal JAR
         run: bash ./gradlew :buildSrc:test build --stacktrace --max-workers=2
+      - name: Check one release JAR
+        run: test "$(find build/libs -maxdepth 1 -name 'erratum-*.jar' | wc -l)" -eq 1
       - uses: actions/upload-artifact@v4
         with:
           name: erratum-${{ github.sha }}

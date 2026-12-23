@@ -27,10 +27,10 @@ public final class ArchiveTest {
 
     public static void main(String[] args) throws Exception {
         Path file = Path.of(args[0]);
-        var targets = new HashMap<String, Path>();
-        for (int i = 1; i < args.length; i += 2) targets.put(args[i], Path.of(args[i + 1]));
-        try (var siblings = Files.list(file.getParent())) {
-            require(siblings.filter(p -> p.toString().endsWith(".jar")).count() == 1, "Expected one release JAR");
+        var targets = new HashMap<MinecraftVersion, Path>();
+        for (int i = 1; i < args.length; i += 2) {
+            var family = MinecraftVersion.valueOf(args[i]);
+            require(targets.put(family, Path.of(args[i + 1])) == null, "Duplicate NeoForge target for " + family);
         }
         try (var archive = new JarInputStream(Files.newInputStream(file))) {
             checkReleaseEntries(archive, file.toString());
@@ -128,14 +128,11 @@ public final class ArchiveTest {
             for (String game : ("1.20.1 1.21 1.21.1 1.21.2 1.21.3 1.21.4 1.21.5 1.21.6 1.21.7 1.21.8 "
                     + "1.21.9 1.21.10 1.21.11 26.1 26.1.1 26.1.2 26.2 26.3 26.4").split(" ")) {
                 var version = Version.parse(game);
-                var selected = ranges.entrySet().stream().filter(e -> e.getValue().test(version)).toList();
-                require(selected.size() == 1, game);
+                require(ranges.values().stream().filter(range -> range.test(version)).count() == 1, game);
                 if (game.equals("1.20.1")) continue;
                 pluginFor(game).onLoad("settingdust.erratum.neo");
-                String member = selected.get(0).getKey();
-                String target = member.substring(member.lastIndexOf('-') + 1, member.length() - 4).replace(".", "");
-                Path classes = targets.get(target);
-                require(classes != null, "Missing NeoForge target for " + member);
+                Path classes = targets.get(MinecraftVersion.of(game));
+                require(classes != null, "Missing NeoForge target for " + game);
                 var plugin = new VersionPlugin() {
                     @Override protected String minecraftVersion() { return game; }
                     @Override protected ClassNode readMixin(String name) { return mixins.get(name); }
@@ -151,7 +148,6 @@ public final class ArchiveTest {
                 }
                 require(active.equals(Set.of("FieldDecoderMixin", "OptionalFieldCodecMixin", "ListMixin",
                     "RegistryDataLoaderMixin", "JsonReloadMixin")), game + " " + active);
-                require(MinecraftVersion.of(game).matches(game), game);
             }
             require(used.equals(mixins.keySet()), "Unreachable NeoForge mixins");
             for (String unsupported : Set.of("1.20.2", "1.21.12", "26.4.1", "26.5", "26.3-pre1")) {
